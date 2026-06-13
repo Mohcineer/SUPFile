@@ -1,0 +1,88 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  avatar    String?  // Image sous forme de Base64 ou URL
+  quotaUsed BigInt   @default(0) // Taille totale consommée en octets
+  createdAt DateTime @default(now())
+
+  files        File[]
+  folders      Folder[]
+  sharedFolder FolderShare[] @relation("SharedWith")
+}
+
+model Folder {
+  id        String   @id @default(uuid())
+  name      String
+  isDeleted Boolean  @default(false)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parentId  String?
+  parent    Folder?  @relation("FolderToFolder", fields: [parentId], references: [id], onDelete: Cascade)
+  subfolders Folder[] @relation("FolderToFolder")
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  files      File[]
+  shares     ShareLink[]
+  sharedWith FolderShare[]
+}
+
+model File {
+  id        String   @id @default(uuid())
+  name      String
+  path      String   // Chemin du fichier physique dans /storage
+  size      BigInt   // Taille en octets
+  mimeType  String
+  isDeleted Boolean  @default(false)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  shares    ShareLink[]
+}
+
+model ShareLink {
+  id        String   @id @default(uuid()) // Identifiant unique pour l'URL publique
+  password  String?  // Mot de passe optionnel (haché)
+  expiresAt DateTime? // Date d'expiration optionnelle
+  createdAt DateTime @default(now())
+
+  fileId    String?
+  file      File?    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: Cascade)
+}
+
+model FolderShare {
+  id        String   @id @default(uuid())
+  folderId  String
+  folder    Folder   @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  sharedWithUserId String
+  sharedWithUser   User   @relation("SharedWith", fields: [sharedWithUserId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([folderId, sharedWithUserId])
+}
